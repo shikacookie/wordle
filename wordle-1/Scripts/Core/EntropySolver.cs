@@ -88,27 +88,7 @@ public sealed class EntropySolver
         var countLogs = new double[largestBoard + 1];
         for (int i = 2; i < countLogs.Length; i++)
             countLogs[i] = i * Math.Log2(i);
-        var scores = new double[words.Length];
-        Parallel.For(0, firstGuesses?.Length ?? words.Length, options, position =>
-        {
-            Span<int> counts = stackalloc int[WordRepository.PatternCount];
-            int index = firstGuesses?[position] ?? position;
-            var guess = words[index];
-            double totalEntropy = 0;
-            foreach (var group in groups)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                counts.Clear();
-                foreach (int candidate in group.Candidates)
-                    counts[WordRepository.EncodePattern(guess, words[candidate])]++;
-
-                double loss = 0;
-                foreach (int count in counts)
-                    loss += countLogs[count];
-                totalEntropy += (group.StateEntropy - loss / group.Candidates.Length) * group.BoardCount;
-            }
-            scores[index] = totalEntropy;
-        });
+        var scores = ScoreFirstGuesses(groups, firstGuesses, options, countLogs);
 
         // Reward the expected number of directly solved boards, not merely informative feedback.
         // At the opening every word has the same bonus, so the precomputed opening order is unchanged.
@@ -177,6 +157,85 @@ public sealed class EntropySolver
             .ThenBy(entry => entry.Result.Word, StringComparer.Ordinal).Take(5)
             .Select(entry => entry.Result)
             .ToArray();
+    }
+
+    // Benchmark baseline: same first-turn entropy calculation, without lookahead or ranking bonuses.
+    internal int PickGreedyGuess(int[][] boards, bool[] tried, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var groups = new List<CandidateGroup>();
+        var possible = new bool[_repository.Count];
+        int largest = 0;
+        foreach (var candidates in boards)
+        {
+            foreach (int index in candidates)
+                possible[index] = true;
+            largest = Math.Max(largest, candidates.Length);
+            if (candidates.Length <= 1)
+                continue;
+            var group = groups.Find(group => candidates.AsSpan().SequenceEqual(group.Candidates));
+            if (group == null)
+                groups.Add(new CandidateGroup(candidates));
+            else
+                group.BoardCount++;
+        }
+
+        double[] scores = null;
+        if (groups.Count > 0)
+        {
+            var logs = new double[largest + 1];
+            for (int i = 2; i < logs.Length; i++)
+                logs[i] = i * Math.Log2(i);
+            scores = ScoreFirstGuesses(groups, null, new ParallelOptions
+            {
+                CancellationToken = token,
+                MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 1, 4)
+            }, logs);
+        }
+
+        int best = -1;
+        double bestBits = double.NegativeInfinity;
+        for (int i = 0; i < tried.Length; i++)
+        {
+            if (tried[i])
+                continue;
+            double bits = Math.Round(scores?[i] ?? 0, 12);
+            if (best < 0 || bits > bestBits || bits == bestBits &&
+                (possible[i] != possible[best] ? possible[i] :
+                    StringComparer.Ordinal.Compare(_repository.GetWord(i), _repository.GetWord(best)) < 0))
+            {
+                best = i;
+                bestBits = bits;
+            }
+        }
+        return best;
+    }
+
+    private double[] ScoreFirstGuesses(List<CandidateGroup> groups, int[] firstGuesses,
+        ParallelOptions options, double[] countLogs)
+    {
+        var words = _repository.Entries;
+        var scores = new double[words.Length];
+        Parallel.For(0, firstGuesses?.Length ?? words.Length, options, position =>
+        {
+            Span<int> counts = stackalloc int[WordRepository.PatternCount];
+            int index = firstGuesses?[position] ?? position;
+            var guess = words[index];
+            double totalEntropy = 0;
+            foreach (var group in groups)
+            {
+                options.CancellationToken.ThrowIfCancellationRequested();
+                counts.Clear();
+                foreach (int candidate in group.Candidates)
+                    counts[WordRepository.EncodePattern(guess, words[candidate])]++;
+                double loss = 0;
+                foreach (int count in counts)
+                    loss += countLogs[count];
+                totalEntropy += (group.StateEntropy - loss / group.Candidates.Length) * group.BoardCount;
+            }
+            scores[index] = totalEntropy;
+        });
+        return scores;
     }
 
     private double BestSecondEntropy(ReadOnlySpan<int> branch, int[] beam, int[] matrix,

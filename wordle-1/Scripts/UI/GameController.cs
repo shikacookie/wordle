@@ -29,7 +29,7 @@ public partial class GameController : Control
     private bool _isCalculating;
     private bool _analysisQueued;
     // Scene instances can overlap briefly during a restart; only one may run the solver.
-    private static readonly SemaphoreSlim AnalysisGate = new(1, 1);
+    internal static readonly SemaphoreSlim AnalysisGate = new(1, 1);
     private static readonly Dictionary<int, GuessRecommendation[]> OpeningHints = new();
     private static bool _checkedOpeningData;
     private static GuessRecommendation[] _singleBoardOpening;
