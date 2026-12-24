@@ -7,7 +7,6 @@ namespace WordleResearch.UI;
 
 public partial class AiHintPanel : MarginContainer
 {
-    private const int CandidateLimit = 20;
     private const int RecommendationLimit = 3;
     private const int RecommendationHeight = 46;
     private Label _heading;
@@ -16,16 +15,13 @@ public partial class AiHintPanel : MarginContainer
     private readonly Label[] _frequentLetters = new Label[6];
     private Label _recommendationStatus;
     private VBoxContainer _recommendations;
-    private Control _candidateSection;
     private Control _lettersTitle;
     private GridContainer _letterGrid;
-    private readonly Label[] _candidateWords = new Label[CandidateLimit];
 
     public event Action<string> RecommendationPressed;
     internal bool CanShowSolo => _heading != null && _states != null && _entropy != null && _recommendations != null;
     internal bool CanShowSolver => CanShowSolo && _recommendationStatus != null &&
-        _candidateSection != null && _letterGrid != null && _lettersTitle != null &&
-        _frequentLetters[^1] != null && _candidateWords[^1] != null;
+        _letterGrid != null && _lettersTitle != null && _frequentLetters[^1] != null;
 
     public override void _Ready()
     {
@@ -33,7 +29,6 @@ public partial class AiHintPanel : MarginContainer
         var badges = GetNodeOrNull<HBoxContainer>("%StateBadges");
         _recommendations = GetNodeOrNull<VBoxContainer>("%Recommendations");
         _recommendationStatus = GetNodeOrNull<Label>("%RecommendationStatus");
-        _candidateSection = GetNodeOrNull<Control>("%CandidateSection");
         _letterGrid = GetNodeOrNull<GridContainer>("%FrequentLetters");
         _lettersTitle = GetNodeOrNull<Control>("%TopLettersTitle");
         if (_heading == null || badges == null || _recommendations == null)
@@ -45,9 +40,7 @@ public partial class AiHintPanel : MarginContainer
         _entropy = AddBadge(badges, new Color("F9E9BF"), "S = —");
         if (!GameConfig.EnableAiAssist)
             return;
-        var wordGrid = GetNodeOrNull<GridContainer>("%CandidateWords");
-        if (_letterGrid == null || _lettersTitle == null || _recommendationStatus == null ||
-            _candidateSection == null || wordGrid == null)
+        if (_letterGrid == null || _lettersTitle == null || _recommendationStatus == null)
         {
             GD.PushError("Hint panel is missing its solver controls.");
             return;
@@ -62,14 +55,6 @@ public partial class AiHintPanel : MarginContainer
             _letterGrid.AddChild(tag);
             _frequentLetters[i] = label;
         }
-        for (int i = 0; i < _candidateWords.Length; i++)
-        {
-            var word = new Label { SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                HorizontalAlignment = HorizontalAlignment.Center };
-            word.AddThemeFontSizeOverride("font_size", 14);
-            wordGrid.AddChild(word);
-            _candidateWords[i] = word;
-        }
         SetRecommendationStatus("WAITING FOR BOARD…");
     }
 
@@ -83,7 +68,6 @@ public partial class AiHintPanel : MarginContainer
         _recommendationStatus?.Hide();
         _lettersTitle?.Hide();
         _letterGrid?.Hide();
-        _candidateSection?.Hide();
         ClearRecommendations();
 
         // Occupy the same footprint as the three recommendation keycaps.
@@ -113,30 +97,31 @@ public partial class AiHintPanel : MarginContainer
             _entropy.Text = $"LEFT {guessesLeft:00}";
     }
 
-    public void ShowFocusedBoard(int index, bool solved, WordRepository repository, int[] candidates,
+    public void ShowFocusedBoard(int index, bool solved, int candidateCount,
         double[] letterProbabilities)
     {
-        string entropy = candidates.Length == 0 ? "—" : FormattableString.Invariant($"{Math.Log2(candidates.Length):F2}");
-        _states.Text = FormattableString.Invariant($"Ω = {candidates.Length:N0}");
-        _entropy.Text = candidates.Length == 0 ? "S = —" : $"S = {entropy} bits";
+        string entropy = candidateCount == 0 ? "—" : FormattableString.Invariant($"{Math.Log2(candidateCount):F2}");
+        _states.Text = FormattableString.Invariant($"Ω = {candidateCount:N0}");
+        _entropy.Text = candidateCount == 0 ? "S = —" : $"S = {entropy} bits";
         _states.GetParent<Control>().GetParent<Control>().TooltipText =
             $"BOARD {index + 1:00}" + (solved ? " (SOLVED)" : "");
-        _candidateSection.Visible = candidates.Length is > 0 and <= CandidateLimit;
-        if (_candidateSection.Visible)
-        {
-            for (int i = 0; i < _candidateWords.Length; i++)
-            {
-                bool hasWord = i < candidates.Length;
-                _candidateWords[i].Visible = hasWord;
-                _candidateWords[i].Text = hasWord ? repository.GetWord(candidates[i]) : "";
-            }
-        }
         var top = Enumerable.Range(0, letterProbabilities.Length)
+            .Where(i => letterProbabilities[i] > 0)
             .OrderByDescending(i => letterProbabilities[i]).ThenBy(i => i)
             .Take(_frequentLetters.Length).ToArray();
-        for (int i = 0; i < top.Length; i++)
-            _frequentLetters[i].Text = candidates.Length == 0 ? "—" : FormattableString.Invariant(
-                $"{(char)('A' + top[i])} {letterProbabilities[top[i]] * 100:F0}%");
+        for (int i = 0; i < _frequentLetters.Length; i++)
+        {
+            var label = _frequentLetters[i];
+            bool hasLetter = i < top.Length;
+            label.GetParent<Control>().Visible = hasLetter;
+            if (!hasLetter)
+                continue;
+
+            int letter = top[i];
+            double percent = letterProbabilities[letter] * 100;
+            string formatted = percent < 1 ? "<1%" : FormattableString.Invariant($"{percent:F0}%");
+            label.Text = $"{(char)('A' + letter)} {formatted}";
+        }
     }
 
     public void SetRecommendationStatus(string status)
@@ -144,6 +129,12 @@ public partial class AiHintPanel : MarginContainer
         ClearRecommendations();
         _recommendationStatus.Text = status;
         _recommendationStatus.Show();
+    }
+
+    internal void HideRecommendations()
+    {
+        ClearRecommendations();
+        _recommendationStatus.Hide();
     }
 
     public void ShowRecommendations(GuessRecommendation[] recommendations)

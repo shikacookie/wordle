@@ -14,6 +14,7 @@ internal partial class TactileButton : Button
     private Color _hoverFill;
     private StyleBoxFlat _normal;
     private StyleBoxFlat _over;
+    internal int CornerRadius { get; init; } = 8;
 
     public override void _Ready()
     {
@@ -25,10 +26,11 @@ internal partial class TactileButton : Button
         foreach (string key in new[] { "font_color", "font_hover_color", "font_pressed_color",
                      "font_hover_pressed_color", "font_focus_color", "font_disabled_color" })
             AddThemeColorOverride(key, Colors.Transparent);
-        CreamTheme.AddKeycapLayer(this, CreamTheme.Keycap(CreamTheme.Cocoa), 3);
-        _face = CreamTheme.AddKeycapLayer(this, CreamTheme.Keycap(_fill), 0);
+        CreamTheme.AddKeycapLayer(this, CreamTheme.Keycap(CreamTheme.Cocoa, CornerRadius), 3);
+        _face = CreamTheme.AddKeycapLayer(this, CreamTheme.Keycap(_fill, CornerRadius), 0);
         _caption = new Label { Text = Text, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
+        _caption.AddThemeFontSizeOverride("font_size", GetThemeFontSize("font_size"));
         _face.AddChild(_caption);
         _caption.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         SetCaptionColor(_captionColor);
@@ -63,8 +65,8 @@ internal partial class TactileButton : Button
             return;
         _fill = fill;
         _hoverFill = hover;
-        _normal = CreamTheme.Keycap(fill);
-        _over = CreamTheme.Keycap(hover);
+        _normal = CreamTheme.Keycap(fill, CornerRadius);
+        _over = CreamTheme.Keycap(hover, CornerRadius);
         Refresh();
     }
 

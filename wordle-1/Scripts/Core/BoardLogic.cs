@@ -33,12 +33,21 @@ public sealed class BoardLogic
         var entries = _repository.Entries;
         var guess = entries[guessIndex];
         byte pattern = WordRepository.EncodePattern(guess, entries[_answerIndex]);
-        _history.Add(new GuessFeedback(guess.Text, pattern));
         _candidates.RemoveAll(index => WordRepository.EncodePattern(guess, entries[index]) != pattern);
+        _history.Add(new GuessFeedback(guess.Text, pattern, _candidates.Count));
         IsSolved = pattern == WordRepository.SolvedPattern;
     }
 
     public int[] SnapshotCandidates() => _candidates.ToArray();
+
+    internal static int TotalRemaining(BoardLogic[] boards)
+    {
+        int total = 0;
+        foreach (var board in boards)
+            if (!board.IsSolved)
+                total += board.CandidateCount;
+        return total;
+    }
 }
 
-public readonly record struct GuessFeedback(string Word, byte Pattern);
+public readonly record struct GuessFeedback(string Word, byte Pattern, int CandidatesLeft);

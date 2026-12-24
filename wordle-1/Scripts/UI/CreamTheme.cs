@@ -100,9 +100,10 @@ internal static class CreamTheme
         return system;
     }
 
-    public static StyleBoxFlat Keycap(Color fill)
+    public static StyleBoxFlat Keycap(Color fill, int radius = 8)
     {
         var style = Box(fill, Cocoa, 2, 0, 0);
+        style.SetCornerRadiusAll(radius);
         style.ShadowColor = Cocoa;
         style.ShadowSize = 0;
         style.ShadowOffset = new Vector2(3, 3);

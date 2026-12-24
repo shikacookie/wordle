@@ -13,8 +13,11 @@ public partial class GameController : Control
     private WordRepository _repository;
     private EntropySolver _solver;
     private BoardLogic[] _boards;
+    private int[] _playerOmegaPath;
     private BoardView _view;
     private BoardToast _boardToast;
+    private FloatingSummaryCard _summary;
+    private bool _revealingFinalGuess;
     private TactileButton[] _boardButtons;
     private AiHintPanel _hint;
     private Label _status;
@@ -185,10 +188,16 @@ public partial class GameController : Control
                 CustomMinimumSize = new Vector2(45, 42)
             };
             button.SetPalette(CreamTheme.Sakura, new Color("F9E2E9"));
-            button.Pressed += () => FocusBoard(index);
+            button.Pressed += () =>
+            {
+                if (!button.Disabled)
+                    FocusBoard(index);
+            };
             _boardButtons[i] = button;
             picker.AddChild(button);
         }
+        _playerOmegaPath = new int[_maxGuesses + 1];
+        _playerOmegaPath[0] = BoardLogic.TotalRemaining(_boards);
     }
 
     private T RequireNode<T>(string path) where T : Node =>
@@ -297,10 +306,12 @@ public partial class GameController : Control
             return;
         }
 
+        int revealBoard = _boards[_focus].IsSolved ? Array.FindIndex(_boards, board => !board.IsSolved) : _focus;
         foreach (var board in _boards)
             board.ApplyGuess(index);
         _draft = "";
         _usedGuesses++;
+        _playerOmegaPath[_usedGuesses] = BoardLogic.TotalRemaining(_boards);
         bool won = _boards.All(board => board.IsSolved);
         _sounds?.PlayAcceptedGuess(won);
         _ended = won || _usedGuesses >= _maxGuesses;
@@ -314,33 +325,67 @@ public partial class GameController : Control
             FocusBoard(next < 0 ? Array.FindIndex(_boards, board => !board.IsSolved) : next);
         }
         else
-            FocusBoard(_focus);
+            FocusBoard(_ended ? revealBoard : _focus);
         if (_ended)
-            _boardToast.Show(won ? "ALL BOARDS SOLVED!" : "OUT OF GUESSES. ANSWERS REVEALED.", shake: false);
+        {
+            CancelAnalysis();
+            if (_solver != null)
+                _hint?.HideRecommendations();
+            _revealingFinalGuess = true;
+            UpdateBoardButtons();
+            _view.RevealFinalGuess(_boards[_focus], ShowSummary);
+        }
         RefreshRecommendations();
+    }
+
+    private void ShowSummary()
+    {
+        _revealingFinalGuess = false;
+        UpdateBoardButtons();
+        if (_hint == null || !IsInsideTree())
+            return;
+        _summary = new FloatingSummaryCard();
+        AddChild(_summary);
+        _summary.Present(_hint, _boards, _maxGuesses, _playerOmegaPath[..(_usedGuesses + 1)], ReplaySessionAsync);
+        _hint.GetNodeOrNull<Control>("Content")?.Hide();
+    }
+
+    private async Task<SolverReplay> ReplaySessionAsync(CancellationToken token)
+    {
+        var repository = _repository;
+        var answers = new int[_boards.Length];
+        for (int i = 0; i < answers.Length; i++)
+            if (!repository.TryGetIndex(_boards[i].Answer, out answers[i]))
+                throw new InvalidOperationException("A recorded answer is not in the word list.");
+        int limit = _maxGuesses;
+        var opening = GetSingleBoardOpening();
+        await AnalysisGate.WaitAsync(token);
+        try
+        {
+            return await Task.Run(() => SolverReplay.Run(repository, answers, limit, opening, token), token);
+        }
+        finally
+        {
+            AnalysisGate.Release();
+        }
     }
 
     private void FocusBoard(int index)
     {
-        if (!_sessionReady)
+        if (!_sessionReady || _revealingFinalGuess)
             return;
         _focus = (index + _boards.Length) % _boards.Length;
         _focusLabel.Text = $"BOARD {_focus + 1:00} / {_boards.Length:00}";
         RenderBoard();
         _keyboard.ShowFeedback(_boards[_focus].History);
-        for (int i = 0; i < _boards.Length; i++)
-            if (_boardButtons[i] is TactileButton button)
-            {
-                var fill = _boards[i].IsSolved ? CreamTheme.Mint : i == _focus ? CreamTheme.Peach : CreamTheme.Sakura;
-                button.SetPalette(fill, fill.Darkened(0.06f));
-            }
-        if (_solver != null && _hint?.CanShowSolver == true)
+        UpdateBoardButtons();
+        if (_summary == null && _solver != null && _hint?.CanShowSolver == true)
         {
             try
             {
                 var board = _boards[_focus];
                 var candidates = board.SnapshotCandidates();
-                _hint.ShowFocusedBoard(_focus, board.IsSolved, _repository, candidates,
+                _hint.ShowFocusedBoard(_focus, board.IsSolved, candidates.Length,
                     _solver.GetLetterProbabilities(candidates));
             }
             catch (Exception exception)
@@ -348,6 +393,18 @@ public partial class GameController : Control
                 GD.PushError($"Could not refresh board hints: {exception}");
             }
         }
+    }
+
+    private void UpdateBoardButtons()
+    {
+        for (int i = 0; i < _boards.Length; i++)
+            if (_boardButtons[i] is TactileButton button)
+            {
+                bool solved = _boards[i].IsSolved;
+                button.Disabled = _revealingFinalGuess || (!_ended && solved);
+                var fill = solved ? CreamTheme.Mint : i == _focus ? CreamTheme.Peach : CreamTheme.Sakura;
+                button.SetPalette(fill, fill.Darkened(0.06f));
+            }
     }
 
     private void SetProgress()
@@ -406,21 +463,16 @@ public partial class GameController : Control
     {
         if (_ended)
         {
-            _hint.SetRecommendationStatus("GAME OVER.");
+            _hint.HideRecommendations();
             return;
         }
 
         bool opening = _usedGuesses == 0;
         int boardCount = _boards.Length;
-        if (opening && !_checkedOpeningData)
-        {
-            _singleBoardOpening = OpeningRecommendations.TryLoad(_repository);
-            _checkedOpeningData = true;
-        }
-        if (opening && _singleBoardOpening != null && !OpeningHints.ContainsKey(boardCount))
+        if (opening && GetSingleBoardOpening() is { } singleBoard && !OpeningHints.ContainsKey(boardCount))
         {
             // All opening boards have the same posterior; each metric scales by the board count.
-            OpeningHints[boardCount] = _singleBoardOpening.Select(guess => guess with
+            OpeningHints[boardCount] = singleBoard.Select(guess => guess with
             {
                 FirstBits = guess.FirstBits * boardCount,
                 ExpectedSecondBits = guess.ExpectedSecondBits * boardCount,
@@ -470,5 +522,15 @@ public partial class GameController : Control
                 AnalysisGate.Release();
             _analysis = null;
         }
+    }
+
+    private GuessRecommendation[] GetSingleBoardOpening()
+    {
+        if (!_checkedOpeningData)
+        {
+            _singleBoardOpening = OpeningRecommendations.TryLoad(_repository);
+            _checkedOpeningData = true;
+        }
+        return _singleBoardOpening;
     }
 }

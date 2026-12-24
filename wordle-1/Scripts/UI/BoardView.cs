@@ -92,14 +92,45 @@ internal sealed class BoardView
                 tile = Tile.Draft;
             }
 
-            var label = _letters[row, col];
-            label.Text = text;
-            label.AddThemeColorOverride("font_color", tile >= Tile.Absent ? Colors.White : CreamTheme.Ink);
-            // A soft outline keeps white feedback letters readable on yellow and mint.
-            label.AddThemeColorOverride("font_outline_color", CreamTheme.Ink);
-            label.AddThemeConstantOverride("outline_size", tile >= Tile.Absent ? 2 : 0);
-            _cells[row, col].AddThemeStyleboxOverride("panel", _styles[(int)tile]);
+            Paint(row, col, text, tile);
         }
+    }
+
+    public void RevealFinalGuess(BoardLogic board, Action completed)
+    {
+        int row = board.History.Count - 1;
+        if (row < 0)
+        {
+            completed();
+            return;
+        }
+        var guess = board.History[row];
+        var tween = _scroll.CreateTween().SetParallel();
+        for (int col = 0; col < GameConfig.WordLength; col++)
+        {
+            int position = col;
+            var letter = guess.Word[col].ToString();
+            var cell = _cells[row, col].GetParent<Control>();
+            cell.PivotOffset = new Vector2(CellSize / 2f, CellSize / 2f);
+            Paint(row, col, letter, Tile.Draft);
+            double delay = col * 0.065;
+            tween.TweenProperty(cell, "scale:x", 0.06, 0.08).SetDelay(delay);
+            tween.TweenCallback(Callable.From(() => Paint(row, position, letter,
+                (Tile)(Tile.Absent + WordRepository.GetTile(guess.Pattern, position))))).SetDelay(delay + 0.08);
+            tween.TweenProperty(cell, "scale:x", 1.0, 0.10).SetDelay(delay + 0.08);
+        }
+        tween.Chain().TweenCallback(Callable.From(completed));
+    }
+
+    private void Paint(int row, int col, string text, Tile tile)
+    {
+        var label = _letters[row, col];
+        label.Text = text;
+        label.AddThemeColorOverride("font_color", tile >= Tile.Absent ? Colors.White : CreamTheme.Ink);
+        // A soft outline keeps white feedback letters readable on yellow and mint.
+        label.AddThemeColorOverride("font_outline_color", CreamTheme.Ink);
+        label.AddThemeConstantOverride("outline_size", tile >= Tile.Absent ? 2 : 0);
+        _cells[row, col].AddThemeStyleboxOverride("panel", _styles[(int)tile]);
     }
 
     public void ScrollToLatest(BoardLogic board, bool ended)

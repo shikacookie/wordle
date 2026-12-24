@@ -157,65 +157,42 @@ layout_mode = 2
 size_flags_vertical = 3
 script = ExtResource("2")
 
-[node name="HintScroll" type="ScrollContainer" parent="Frame/Layout/Sidebar/Content/HintPanel"]
-layout_mode = 2
-horizontal_scroll_mode = 0
-vertical_scroll_mode = 4
-
-[node name="Content" type="VBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll"]
+[node name="Content" type="VBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 12
 
-[node name="SolverTitle" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="SolverTitle" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 23
 text = "SOLVER"
 
-[node name="StateBadges" type="HBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="StateBadges" type="HBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="RecommendationStatus" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="RecommendationStatus" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 autowrap_mode = 2
 
-[node name="Recommendations" type="VBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="Recommendations" type="VBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 9
 
-[node name="TopLettersTitle" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="TopLettersTitle" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "TOP LETTERS"
 
-[node name="FrequentLetters" type="GridContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
+[node name="FrequentLetters" type="GridContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 columns = 3
-
-[node name="CandidateSection" type="VBoxContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-
-[node name="Divider" type="HSeparator" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content/CandidateSection"]
-layout_mode = 2
-
-[node name="CandidateTitle" type="Label" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content/CandidateSection"]
-layout_mode = 2
-text = "POSSIBLE ANSWERS"
-
-[node name="CandidateWords" type="GridContainer" parent="Frame/Layout/Sidebar/Content/HintPanel/HintScroll/Content/CandidateSection"]
-unique_name_in_owner = true
-layout_mode = 2
-columns = 5
-theme_override_constants/v_separation = 3
 
 [node name="SidebarDivider" type="HSeparator" parent="Frame/Layout/Sidebar/Content"]
 unique_name_in_owner = true
