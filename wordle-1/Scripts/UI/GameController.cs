@@ -13,7 +13,7 @@ public partial class GameController : Control
     private WordRepository _repository;
     private EntropySolver _solver;
     private BoardLogic[] _boards;
-    private int[] _playerOmegaPath;
+    private int[] _playerGuesses;
     private BoardView _view;
     private BoardToast _boardToast;
     private FloatingSummaryCard _summary;
@@ -196,8 +196,7 @@ public partial class GameController : Control
             _boardButtons[i] = button;
             picker.AddChild(button);
         }
-        _playerOmegaPath = new int[_maxGuesses + 1];
-        _playerOmegaPath[0] = BoardLogic.TotalRemaining(_boards);
+        _playerGuesses = new int[_maxGuesses];
     }
 
     private T RequireNode<T>(string path) where T : Node =>
@@ -240,7 +239,7 @@ public partial class GameController : Control
         if (key.Keycode == Key.Tab)
         {
             if (!key.Echo && _boards.Length > 1)
-                FocusBoard(_focus + (key.ShiftPressed ? -1 : 1));
+                CycleBoardFocus(key.ShiftPressed ? -1 : 1);
             GetViewport().SetInputAsHandled();
             return;
         }
@@ -310,8 +309,7 @@ public partial class GameController : Control
         foreach (var board in _boards)
             board.ApplyGuess(index);
         _draft = "";
-        _usedGuesses++;
-        _playerOmegaPath[_usedGuesses] = BoardLogic.TotalRemaining(_boards);
+        _playerGuesses[_usedGuesses++] = index;
         bool won = _boards.All(board => board.IsSolved);
         _sounds?.PlayAcceptedGuess(won);
         _ended = won || _usedGuesses >= _maxGuesses;
@@ -346,7 +344,7 @@ public partial class GameController : Control
             return;
         _summary = new FloatingSummaryCard();
         AddChild(_summary);
-        _summary.Present(_hint, _boards, _maxGuesses, _playerOmegaPath[..(_usedGuesses + 1)], ReplaySessionAsync);
+        _summary.Present(_hint, _boards, _usedGuesses, _maxGuesses, ReplaySessionAsync);
         _hint.GetNodeOrNull<Control>("Content")?.Hide();
     }
 
@@ -358,15 +356,30 @@ public partial class GameController : Control
             if (!repository.TryGetIndex(_boards[i].Answer, out answers[i]))
                 throw new InvalidOperationException("A recorded answer is not in the word list.");
         int limit = _maxGuesses;
+        var playerGuesses = _playerGuesses[.._usedGuesses];
         var opening = GetSingleBoardOpening();
         await AnalysisGate.WaitAsync(token);
         try
         {
-            return await Task.Run(() => SolverReplay.Run(repository, answers, limit, opening, token), token);
+            return await Task.Run(() => SolverReplay.Run(repository, answers, limit, playerGuesses, opening, token), token);
         }
         finally
         {
             AnalysisGate.Release();
+        }
+    }
+
+    private void CycleBoardFocus(int direction)
+    {
+        int count = _boards.Length;
+        for (int offset = 1; offset < count; offset++)
+        {
+            int next = (_focus + direction * offset + count) % count;
+            if (_ended || !_boards[next].IsSolved)
+            {
+                FocusBoard(next);
+                return;
+            }
         }
     }
 

@@ -48,6 +48,16 @@ public sealed class BoardLogic
                 total += board.CandidateCount;
         return total;
     }
+
+    internal static double TotalUncertainty(BoardLogic[] boards)
+    {
+        double total = 0;
+        foreach (var board in boards)
+            if (!board.IsSolved && board.CandidateCount > 0)
+                total += Math.Log2(board.CandidateCount);
+        return total;
+    }
+
 }
 
 public readonly record struct GuessFeedback(string Word, byte Pattern, int CandidatesLeft);

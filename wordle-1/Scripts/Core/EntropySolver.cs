@@ -36,6 +36,30 @@ public sealed class EntropySolver
         return probabilities;
     }
 
+    internal double ExpectedFirstGuessGain(int guessIndex, int[][] boards, CancellationToken token)
+    {
+        var words = _repository.Entries;
+        var guess = words[guessIndex];
+        Span<int> counts = stackalloc int[WordRepository.PatternCount];
+        double bits = 0;
+        foreach (var candidates in boards)
+        {
+            token.ThrowIfCancellationRequested();
+            if (candidates.Length <= 1)
+                continue;
+            counts.Clear();
+            foreach (int candidate in candidates)
+                counts[WordRepository.EncodePattern(guess, words[candidate])]++;
+            foreach (int count in counts)
+                if (count > 0)
+                {
+                    double p = (double)count / candidates.Length;
+                    bits -= p * Math.Log2(p);
+                }
+        }
+        return bits;
+    }
+
     // Callers supply snapshots of unsolved boards only.
     public GuessRecommendation[] Analyze(IReadOnlyList<int[]> unsolvedBoards,
         CancellationToken cancellationToken = default)

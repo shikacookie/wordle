@@ -70,9 +70,10 @@ public partial class StartMenu : Control
         try
         {
             var repository = WordRepository.LoadShared();
-            string directory = System.Environment.GetFolderPath(System.Environment.SpecialFolder.DesktopDirectory);
-            if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
-                directory = ProjectSettings.GlobalizePath("user://");
+            string documents = System.Environment.GetFolderPath(System.Environment.SpecialFolder.MyDocuments);
+            if (string.IsNullOrWhiteSpace(documents))
+                throw new DirectoryNotFoundException("The Documents folder could not be located.");
+            string directory = Path.Combine(documents, "CSV");
 
             // Progress captures Godot's main-thread context; background code never updates nodes.
             var progress = new Progress<BenchmarkProgress>(update =>
@@ -96,7 +97,7 @@ public partial class StartMenu : Control
             }
             token.ThrowIfCancellationRequested();
             GD.Print($"Benchmark CSV files saved to: {directory}");
-            finalStatus = "BENCHMARK COMPLETE · CSV SAVED";
+            finalStatus = @"Saved to Documents\CSV";
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception exception)

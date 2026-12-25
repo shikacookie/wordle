@@ -9,7 +9,7 @@ public partial class AiHintPanel : MarginContainer
 {
     private const int RecommendationLimit = 3;
     private const int RecommendationHeight = 46;
-    private Label _heading;
+    private Label _soloHeading;
     private Label _states;
     private Label _entropy;
     private readonly Label[] _frequentLetters = new Label[6];
@@ -19,21 +19,22 @@ public partial class AiHintPanel : MarginContainer
     private GridContainer _letterGrid;
 
     public event Action<string> RecommendationPressed;
-    internal bool CanShowSolo => _heading != null && _states != null && _entropy != null && _recommendations != null;
-    internal bool CanShowSolver => CanShowSolo && _recommendationStatus != null &&
+    private bool HasSharedControls => _states != null && _entropy != null && _recommendations != null;
+    internal bool CanShowSolo => HasSharedControls && _soloHeading != null;
+    internal bool CanShowSolver => HasSharedControls && _recommendationStatus != null &&
         _letterGrid != null && _lettersTitle != null && _frequentLetters[^1] != null;
 
     public override void _Ready()
     {
-        _heading = GetNodeOrNull<Label>("%SolverTitle");
+        _soloHeading = GetNodeOrNull<Label>("%SoloTitle");
         var badges = GetNodeOrNull<HBoxContainer>("%StateBadges");
         _recommendations = GetNodeOrNull<VBoxContainer>("%Recommendations");
         _recommendationStatus = GetNodeOrNull<Label>("%RecommendationStatus");
         _letterGrid = GetNodeOrNull<GridContainer>("%FrequentLetters");
         _lettersTitle = GetNodeOrNull<Control>("%TopLettersTitle");
-        if (_heading == null || badges == null || _recommendations == null)
+        if (badges == null || _recommendations == null)
         {
-            GD.PushError("Hint panel is missing its title, badges, or recommendation container.");
+            GD.PushError("Hint panel is missing its badges or recommendation container.");
             return;
         }
         _states = AddBadge(badges, new Color("F8E8EE"), "Ω = —");
@@ -48,7 +49,7 @@ public partial class AiHintPanel : MarginContainer
         for (int i = 0; i < _frequentLetters.Length; i++)
         {
             var tag = new PanelContainer { ThemeTypeVariation = "LetterTag", SizeFlagsHorizontal = SizeFlags.ExpandFill,
-                CustomMinimumSize = new Vector2(74, 34) };
+                CustomMinimumSize = new Vector2(74, 34), MouseFilter = MouseFilterEnum.Ignore };
             var label = new Label { Text = "—", ThemeTypeVariation = "LetterTagLabel", HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center };
             tag.AddChild(label);
@@ -62,7 +63,7 @@ public partial class AiHintPanel : MarginContainer
     {
         if (!CanShowSolo)
             return;
-        _heading.Text = "SOLO MODE";
+        _soloHeading.Show();
         _states.Text = $"BOARDS {boardCount:00}";
         UpdateSoloGuesses(guessesLeft);
         _recommendationStatus?.Hide();
@@ -73,15 +74,13 @@ public partial class AiHintPanel : MarginContainer
         // Occupy the same footprint as the three recommendation keycaps.
         int height = RecommendationLimit * RecommendationHeight
             + (RecommendationLimit - 1) * _recommendations.GetThemeConstant("separation");
-        var card = new Control { Name = "SoloChallengeCard", CustomMinimumSize = new Vector2(0, height),
+        var card = new PanelContainer { Name = "SoloChallengeCard", CustomMinimumSize = new Vector2(0, height),
             MouseFilter = MouseFilterEnum.Ignore };
+        card.AddThemeStyleboxOverride("panel", CreamTheme.InfoSurface(new Color("FFF9F5"), radius: 12));
         _recommendations.AddChild(card);
-        CreamTheme.AddKeycapLayer(card, CreamTheme.Keycap(CreamTheme.Cocoa), 3);
-        var face = CreamTheme.AddKeycapLayer(card, CreamTheme.Keycap(Colors.White), 0);
         var copy = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center,
             MouseFilter = MouseFilterEnum.Ignore };
-        face.AddChild(copy);
-        copy.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        card.AddChild(copy);
         copy.AddThemeConstantOverride("separation", 4);
 
         var title = new Label { Text = "AI ASSIST OFF", HorizontalAlignment = HorizontalAlignment.Center };
@@ -103,7 +102,7 @@ public partial class AiHintPanel : MarginContainer
         string entropy = candidateCount == 0 ? "—" : FormattableString.Invariant($"{Math.Log2(candidateCount):F2}");
         _states.Text = FormattableString.Invariant($"Ω = {candidateCount:N0}");
         _entropy.Text = candidateCount == 0 ? "S = —" : $"S = {entropy} bits";
-        _states.GetParent<Control>().GetParent<Control>().TooltipText =
+        _states.GetParent<Control>().TooltipText =
             $"BOARD {index + 1:00}" + (solved ? " (SOLVED)" : "");
         var top = Enumerable.Range(0, letterProbabilities.Length)
             .Where(i => letterProbabilities[i] > 0)
@@ -168,15 +167,13 @@ public partial class AiHintPanel : MarginContainer
 
     private static Label AddBadge(HBoxContainer row, Color fill, string text)
     {
-        var badge = new Control { SizeFlagsHorizontal = SizeFlags.ExpandFill,
+        var badge = new PanelContainer { SizeFlagsHorizontal = SizeFlags.ExpandFill,
             CustomMinimumSize = new Vector2(0, 44), MouseFilter = MouseFilterEnum.Pass };
+        badge.AddThemeStyleboxOverride("panel", CreamTheme.InfoSurface(new Color(fill, 0.72f), radius: 12));
         row.AddChild(badge);
-        CreamTheme.AddKeycapLayer(badge, CreamTheme.Keycap(CreamTheme.Cocoa), 3);
-        var face = CreamTheme.AddKeycapLayer(badge, CreamTheme.Keycap(fill), 0);
         var label = new Label { Text = text, HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center, MouseFilter = MouseFilterEnum.Ignore };
-        face.AddChild(label);
-        label.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        badge.AddChild(label);
         label.AddThemeFontSizeOverride("font_size", 17);
         return label;
     }
