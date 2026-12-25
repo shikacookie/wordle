@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -217,21 +218,49 @@ internal sealed record BenchmarkReport(string SummaryCsv, string ConvergenceCsv)
     {
         token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(directory);
-        string summary = Path.Combine(directory, "benchmark_summary.csv");
-        string convergence = Path.Combine(directory, "benchmark_convergence.csv");
-        string suffix = $".{Guid.NewGuid():N}.tmp";
+        string timestamp = DateTime.Now.ToString("yyyyMMdd_HHmm", CultureInfo.InvariantCulture);
+        string staging = Path.Combine(directory, $".benchmark_{Guid.NewGuid():N}");
+        string summaryTemp = staging + "_summary.tmp";
+        string convergenceTemp = staging + "_convergence.tmp";
         try
         {
-            File.WriteAllText(summary + suffix, SummaryCsv, Encoding.UTF8);
-            File.WriteAllText(convergence + suffix, ConvergenceCsv, Encoding.UTF8);
-            token.ThrowIfCancellationRequested();
-            File.Move(summary + suffix, summary, overwrite: true);
-            File.Move(convergence + suffix, convergence, overwrite: true);
+            File.WriteAllText(summaryTemp, SummaryCsv, Encoding.UTF8);
+            File.WriteAllText(convergenceTemp, ConvergenceCsv, Encoding.UTF8);
+            for (int sequence = 1; ; sequence++)
+            {
+                token.ThrowIfCancellationRequested();
+                string run = sequence == 1 ? timestamp : $"{timestamp}_{sequence}";
+                string summary = Path.Combine(directory, $"benchmark_summary_{run}.csv");
+                string convergence = Path.Combine(directory, $"benchmark_convergence_{run}.csv");
+                if (File.Exists(summary) || File.Exists(convergence))
+                    continue;
+
+                // The non-overwriting move reserves this name even if another process is exporting.
+                try
+                {
+                    File.Move(summaryTemp, summary);
+                }
+                catch (IOException) when (File.Exists(summary))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    File.Move(convergenceTemp, convergence);
+                }
+                catch
+                {
+                    File.Delete(summary);
+                    throw;
+                }
+                return;
+            }
         }
         finally
         {
-            File.Delete(summary + suffix);
-            File.Delete(convergence + suffix);
+            File.Delete(summaryTemp);
+            File.Delete(convergenceTemp);
         }
     }
 }

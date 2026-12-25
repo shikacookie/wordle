@@ -31,6 +31,13 @@ internal static class CreamTheme
         return style;
     }
 
+    public static StyleBoxFlat InfoSurface(Color fill, int horizontal = 8, int vertical = 4, int radius = 8)
+    {
+        var style = Box(fill, Colors.Transparent, 0, horizontal, vertical);
+        style.SetCornerRadiusAll(radius);
+        return style;
+    }
+
     public static Theme Create()
     {
         var theme = new Theme { DefaultFontSize = 16, DefaultFont = LoadRoundedFont() };
@@ -39,7 +46,7 @@ internal static class CreamTheme
         theme.SetTypeVariation("MutedLabel", "Label");
         theme.SetStylebox("panel", "PanelContainer", Box(Panel, Border, 1, 16, 14));
         theme.SetTypeVariation("LetterTag", "PanelContainer");
-        theme.SetStylebox("panel", "LetterTag", Box(Panel, Cocoa, 1, 6, 3));
+        theme.SetStylebox("panel", "LetterTag", InfoSurface(new Color(Panel, 0.68f), 6, 3));
         theme.SetTypeVariation("LetterTagLabel", "Label");
         theme.SetFont("font", "LetterTagLabel", new FontVariation
         {
@@ -52,7 +59,7 @@ internal static class CreamTheme
             ContentMarginLeft = 8, ContentMarginRight = 4, ContentMarginTop = 12, ContentMarginBottom = 12
         });
         theme.SetTypeVariation("SidebarDivider", "HSeparator");
-        theme.SetStylebox("separator", "SidebarDivider", Box(Cocoa, Cocoa, 0, 0, 0));
+        theme.SetStylebox("separator", "SidebarDivider", Box(Border, Border, 0, 0, 0));
         theme.SetConstant("separation", "SidebarDivider", 1);
         ButtonStyles(theme, "Button", Sakura, new Color("F9E2E9"), new Color("F5D9E2"), ButtonBorder);
         theme.SetTypeVariation("PrimaryButton", "Button");
@@ -129,12 +136,12 @@ internal static class CreamTheme
     private static ImageTexture ToggleIcon(bool enabled)
     {
         using var image = new Image();
-        string fill = enabled ? "#F5D9E2" : "#FCEEF2";
-        int handle = enabled ? 25 : 11;
+        string fill = enabled ? "#B7E4C7" : "#F5F2F3";
+        int handle = enabled ? 31 : 13;
         image.LoadSvgFromString(
-            $"<svg xmlns='http://www.w3.org/2000/svg' width='36' height='22' viewBox='0 0 36 22'>" +
-            $"<rect x='1' y='2' width='34' height='18' rx='8' fill='{fill}' stroke='#775864'/>" +
-            $"<circle cx='{handle}' cy='11' r='5.5' fill='#4A3B42'/></svg>");
+            $"<svg xmlns='http://www.w3.org/2000/svg' width='44' height='24' viewBox='0 0 44 24'>" +
+            $"<rect x='1' y='2' width='42' height='20' rx='10' fill='{fill}' stroke='#5C4952' stroke-width='2'/>" +
+            $"<circle cx='{handle}' cy='12' r='6.5' fill='#FFFAF6' stroke='#5C4952' stroke-width='2'/></svg>");
         return ImageTexture.CreateFromImage(image);
     }
 
